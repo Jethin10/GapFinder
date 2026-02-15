@@ -1,0 +1,179 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Hide Spline "Built with Spline" watermark */
+[data-logo="spline"],
+a[href*="spline.design"]>img,
+div[class*="spline"]>a[href*="spline"],
+canvas+div>a,
+canvas~div a[href*="spline"],
+a[href*="spline.design"],
+div[style*="spline"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}
+
+@layer base {
+
+  *,
+  *::before,
+  *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-surface-50 text-ink font-sans;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    @apply bg-brand-500/20 text-brand-800;
+  }
+
+  /* ── Scrollbar ─────────────────────────────── */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface-100;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-surface-300 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-muted;
+  }
+}
+
+@layer components {
+
+  /* ── Glass Card ─────────────────────────────── */
+  .card {
+    @apply bg-white rounded-3xl border border-surface-200/80 shadow-card;
+    transition: box-shadow 0.3s ease, border-color 0.3s ease;
+  }
+
+  .card:hover {
+    @apply shadow-card-lg;
+  }
+
+  /* ── Brand Button ────────────────────────────── */
+  .btn-brand {
+    @apply inline-flex items-center gap-2 bg-brand-500 text-white font-display font-semibold px-6 py-3 rounded-xl cursor-pointer hover:bg-brand-600 hover:shadow-glow active:scale-[0.98];
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
+  }
+
+  .btn-brand-outline {
+    @apply inline-flex items-center gap-2 bg-transparent text-ink border border-surface-200 font-display font-semibold px-6 py-3 rounded-xl cursor-pointer hover:bg-surface-100 hover:border-surface-300 active:scale-[0.98];
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+  }
+
+  /* ── Search Input ────────────────────────────── */
+  .search-input {
+    @apply w-full bg-white border border-surface-200 rounded-2xl px-5 py-4 text-base text-ink font-sans placeholder:text-ink-muted outline-none transition-all duration-300 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 focus:shadow-glow;
+  }
+
+  /* ── Section Label (small caps above headings) ── */
+  .section-label {
+    @apply inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 text-brand-600 text-xs font-display font-semibold uppercase tracking-widest;
+  }
+
+  /* ── Stat Block ──────────────────────────────── */
+  .stat-block {
+    @apply flex flex-col;
+  }
+
+  .stat-block .stat-value {
+    @apply text-4xl md:text-5xl font-display font-bold text-ink tracking-tight;
+  }
+
+  .stat-block .stat-label {
+    @apply text-sm text-ink-light mt-1;
+  }
+
+  /* ── Gradient Text ───────────────────────────── */
+  .text-gradient-brand {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-brand-500 to-brand-400;
+  }
+
+  /* ── Floating Tag ────────────────────────────── */
+  .floating-tag {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white shadow-card border border-surface-200 text-xs font-medium text-ink;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Stagger children animations */
+  .stagger-children>* {
+    opacity: 0;
+    animation: slide-up 0.6s ease-out forwards;
+  }
+
+  .stagger-children>*:nth-child(1) {
+    animation-delay: 0.1s;
+  }
+
+  .stagger-children>*:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .stagger-children>*:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  .stagger-children>*:nth-child(4) {
+    animation-delay: 0.4s;
+  }
+
+  .stagger-children>*:nth-child(5) {
+    animation-delay: 0.5s;
+  }
+
+  .stagger-children>*:nth-child(6) {
+    animation-delay: 0.6s;
+  }
+
+  .will-change-transform {
+    will-change: transform;
+  }
+}
+
+/* ── Keyframes for stagger ─────────────────────── */
+@keyframes slide-up {
+  from {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

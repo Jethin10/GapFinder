@@ -1,0 +1,62 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+venv/
+.venv/
+*.db
+*.sqlite3
+
+# === Node / Frontend ===
+node_modules/
+frontend/dist/
+tsconfig.tsbuildinfo
+
+# === Environment & Secrets ===
+.env
+.env.local
+.env.*.local
+
+# === IDE / Editor ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === OS ===
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# === Logs & Debug ===
+*.log
+debug_log*.txt
+errors.txt
+test_results.txt
+verification_*.txt
+verification_*.log
+pip_log.txt
+install_log*.txt
+install_combined.txt
+probe_output.txt
+query_info.txt
+bohrium_files.txt
+dp_files.txt
+dpdispatcher.log
+
+# === Caches ===
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# === Project-specific exclusions ===
+.agent/
+Image frames/
+process_frames.py
+agent.md
