@@ -1,9 +1,8 @@
 """
-LLM-powered research question generation using Claude or OpenAI.
+LLM-powered research question generation using Claude, OpenAI, or Gemini.
 """
 
 import json
-from typing import Optional
 
 from loguru import logger
 
@@ -23,37 +22,30 @@ class QuestionGenerator:
         related_papers: list[dict] = None,
         num_questions: int = 5,
     ) -> list[str]:
-        """
-        Generate research questions for a gap.
-
-        Args:
-            gap: Gap dictionary with type, title, description, evidence
-            related_papers: Top related papers for context
-            num_questions: Number of questions to generate
-
-        Returns:
-            List of research question strings
-        """
+        """Generate research questions for a gap."""
         prompt = self._build_prompt(gap, related_papers, num_questions)
 
         try:
             if self.provider == "anthropic":
-                return await self._call_anthropic(prompt)
-            elif self.provider == "openai":
-                return await self._call_openai(prompt)
-            elif self.provider == "gemini":
-                return await self._call_gemini(prompt)
-            else:
-                logger.warning(f"Unknown LLM provider: {self.provider}, using templates")
-                return self._template_questions(gap, num_questions)
+                questions = await self._call_anthropic(prompt)
+                return self._finalize_questions(questions, gap, related_papers, num_questions)
+            if self.provider == "openai":
+                questions = await self._call_openai(prompt)
+                return self._finalize_questions(questions, gap, related_papers, num_questions)
+            if self.provider == "gemini":
+                questions = await self._call_gemini(prompt)
+                return self._finalize_questions(questions, gap, related_papers, num_questions)
+
+            logger.warning(f"Unknown LLM provider: {self.provider}, using templates")
+            return self._template_questions(gap, related_papers, num_questions)
         except Exception as e:
             logger.error(f"LLM call failed: {e}. Falling back to templates.")
-            return self._template_questions(gap, num_questions)
+            return self._template_questions(gap, related_papers, num_questions)
 
     async def generate_gap_insight(self, gap: dict, papers: list[dict]) -> str:
         """Generate a strategic insight explaining what is lacking and why it matters."""
         titles = [p.get("title", "") for p in papers[:5]]
-        
+
         prompt = f"""You are a senior research strategist. Analyze this research gap.
 
 Topic: {gap.get('title', 'Unknown')}
@@ -69,12 +61,10 @@ Explain WHY this is a high-value opportunity.
 Do not use "The gap is...". Start directly with the insight.
 Example: "Current methods rely heavily on CNNs, lacking integration with graph-based logic for molecular topology. Bridging this would allow for..."
 Response:"""
-        
+
         return await self._call_string(prompt)
 
-    def _build_prompt(
-        self, gap: dict, papers: list[dict] = None, n: int = 5
-    ) -> str:
+    def _build_prompt(self, gap: dict, papers: list[dict] = None, n: int = 5) -> str:
         """Build the prompt for question generation."""
         papers_context = ""
         if papers:
@@ -113,8 +103,8 @@ Example: ["How can GNNs be improved with attention mechanisms for...", "Why has 
             return "General Research"
 
         titles = [p.get("title", "") for p in papers[:5]]
-        prompt = f"""You are a research classifier. 
-        
+        prompt = f"""You are a research classifier.
+
 Keywords: {", ".join(keywords[:10])}
 Papers:
 {chr(10).join(f"- {t}" for t in titles)}
@@ -126,34 +116,27 @@ Example: "Graph Neural Networks for Drug Discovery"
 Response:"""
 
         try:
-            if self.provider == "anthropic":
-                # client = ... (reuse connection logic or refactor, for now just copy-paste safety)
-                # Actually, let's reuse the internal _call methods if possible, but they expect list output.
-                # I'll just use a direct call for now or simple refactor?
-                # The _call_gemini etc return lists.
-                # Let's add a _call_string method?
-                # Or just hack it:
-                return await self._call_string(prompt)
-            elif self.provider == "openai":
-                return await self._call_string(prompt)
-            elif self.provider == "gemini":
-                return await self._call_string(prompt)
-            else:
-                return " + ".join(keywords[:3]).title()
+            if self.provider in {"anthropic", "openai", "gemini"}:
+                label = await self._call_string(prompt)
+                cleaned = self._clean_label(label)
+                if cleaned:
+                    return cleaned
         except Exception:
-            return " + ".join(keywords[:3]).title()
+            logger.exception("Topic label generation failed; using fallback label")
+
+        return self._fallback_topic_label(keywords, papers)
 
     async def _call_string(self, prompt: str) -> str:
         """Generic string response from LLM."""
         try:
             if self.provider == "gemini":
                 import google.generativeai as genai
+
                 genai.configure(api_key=settings.gemini_api_key)
                 model = genai.GenerativeModel(self.model)
                 response = await model.generate_content_async(prompt)
-                return response.text.strip().replace('"', '').replace('\n', '')
-            
-            # ... implement others if needed, for now Gemini is the focus
+                return response.text.strip().replace('"', "").replace("\n", " ")
+
             return ""
         except Exception as e:
             logger.error(f"LLM String Gen failed: {e}")
@@ -165,11 +148,7 @@ Response:"""
 
         genai.configure(api_key=settings.gemini_api_key)
         model = genai.GenerativeModel(self.model)
-
-        # Gemini async support is available but sync call in executor is safer for now if needed,
-        # but generate_content_async is the way.
         response = await model.generate_content_async(prompt)
-        
         return self._parse_questions(response.text)
 
     async def _call_anthropic(self, prompt: str) -> list[str]:
@@ -177,7 +156,6 @@ Response:"""
         import anthropic
 
         client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
-
         message = await client.messages.create(
             model=self.model,
             max_tokens=1024,
@@ -192,7 +170,6 @@ Response:"""
         from openai import AsyncOpenAI
 
         client = AsyncOpenAI(api_key=settings.openai_api_key)
-
         response = await client.chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
@@ -206,8 +183,6 @@ Response:"""
     def _parse_questions(self, text: str) -> list[str]:
         """Parse LLM response into a list of questions."""
         try:
-            # Try JSON parsing first
-            # Find the JSON array in the response
             start = text.find("[")
             end = text.rfind("]") + 1
             if start >= 0 and end > start:
@@ -217,7 +192,6 @@ Response:"""
         except (json.JSONDecodeError, ValueError):
             pass
 
-        # Fallback: split by newlines and filter
         lines = text.strip().split("\n")
         questions = []
         for line in lines:
@@ -227,37 +201,146 @@ Response:"""
 
         return questions[:5]
 
-    def _template_questions(self, gap: dict, n: int = 5) -> list[str]:
-        """
-        Generate template-based questions as a fallback.
-        Used when LLM API is unavailable.
-        """
+    def _finalize_questions(
+        self,
+        questions: list[str],
+        gap: dict,
+        related_papers: list[dict] | None,
+        n: int,
+    ) -> list[str]:
+        cleaned = []
+        seen = set()
+
+        for question in questions:
+            normalized = " ".join((question or "").split())
+            if len(normalized) < 20:
+                continue
+            key = normalized.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append(normalized)
+
+        if len(cleaned) >= max(3, min(n, 5)):
+            return cleaned[:n]
+
+        fallback = self._template_questions(gap, related_papers, n)
+        for question in fallback:
+            key = question.lower()
+            if key not in seen:
+                cleaned.append(question)
+                seen.add(key)
+            if len(cleaned) >= n:
+                break
+
+        return cleaned[:n]
+
+    def _clean_label(self, label: str) -> str:
+        cleaned = (label or "").strip().strip('"').strip("'")
+        cleaned = " ".join(cleaned.split())
+        return cleaned[:120]
+
+    def _fallback_topic_label(self, keywords: list[str], papers: list[dict]) -> str:
+        """Create a readable fallback title when the LLM is unavailable."""
+        normalized_keywords = []
+        for keyword in keywords:
+            normalized = self._normalize_keyword(keyword)
+            if normalized:
+                normalized_keywords.append(normalized)
+
+        normalized_keywords = normalized_keywords[:4]
+
+        if len(normalized_keywords) >= 3:
+            first, second, third = normalized_keywords[:3]
+            return f"{first} for {second.lower()} and {third.lower()}"
+        if len(normalized_keywords) == 2:
+            first, second = normalized_keywords
+            return f"{first} for {second.lower()}"
+        if len(normalized_keywords) == 1:
+            return normalized_keywords[0]
+
+        for paper in papers:
+            title = (paper.get("title") or "").strip()
+            if title:
+                return title[:120]
+
+        return "General Research Direction"
+
+    def _normalize_keyword(self, keyword: str) -> str:
+        cleaned = " ".join(str(keyword).replace("+", " ").replace("_", " ").split()).strip()
+        if not cleaned:
+            return ""
+
+        words = []
+        for word in cleaned.split():
+            if word.isupper() and len(word) <= 5:
+                words.append(word)
+            else:
+                words.append(word.capitalize())
+        return " ".join(words)
+
+    def _template_questions(
+        self,
+        gap: dict,
+        related_papers: list[dict] | None = None,
+        n: int = 5,
+    ) -> list[str]:
+        """Generate gap-specific fallback questions when the LLM is unavailable."""
         title = gap.get("title", "this area")
         gap_type = gap.get("gap_type", "research")
-        keywords = gap.get("keywords", [])
+        evidence = gap.get("evidence", {}) or {}
+        keywords = [
+            self._normalize_keyword(keyword)
+            for keyword in gap.get("keywords", [])
+            if self._normalize_keyword(keyword)
+        ]
+        focus_a = keywords[0] if len(keywords) > 0 else title
+        focus_b = keywords[1] if len(keywords) > 1 else "real-world deployment"
+        focus_c = keywords[2] if len(keywords) > 2 else "robust evaluation"
+        top_paper = ""
+        if related_papers:
+            top_paper = (related_papers[0].get("title") or "").strip()
 
-        templates = {
-            "implementation": [
-                f"What are the main barriers preventing production-ready implementations of {title}?",
-                f"How can existing {title} research be translated into efficient, scalable software libraries?",
-                f"What benchmarking framework is needed to evaluate implementations of {title}?",
-                f"Can {title} be implemented efficiently on commodity hardware for practical use?",
-                f"What software design patterns are most suitable for {title} libraries?",
-            ],
-            "research": [
-                f"What are the theoretical foundations needed to advance {title}?",
-                f"How does {title} compare to related approaches in terms of scalability and accuracy?",
-                f"What novel architectures could address the current limitations of {title}?",
-                f"Can transfer learning techniques accelerate progress in {title}?",
-                f"What datasets and benchmarks are needed to properly evaluate advances in {title}?",
-            ],
-            "cross_domain": [
-                f"Can methods from one component of {title} be transferred to improve the other?",
-                f"What emerge when combining approaches from both areas of {title}?",
-                f"How can insights from {title} lead to novel hybrid methodologies?",
-                f"What are the challenges in bridging the two domains of {title}?",
-                f"Can {title} create new application areas not addressed by either field alone?",
-            ],
-        }
+        if gap_type == "implementation":
+            templates = [
+                f"How can {focus_a} be turned into a production-ready system for {focus_b.lower()} workloads?",
+                f"What engineering architecture is needed to make {title} reliable, scalable, and reproducible in practice?",
+                f"Which benchmarks and deployment constraints best expose the gap between current {focus_a.lower()} papers and usable implementations?",
+                f"How can {focus_b.lower()} pipelines be redesigned to integrate {focus_a.lower()} without unacceptable latency or cost?",
+                f"What open-source framework design would make {title} easier to evaluate, extend, and adopt?",
+            ]
+        elif gap_type == "cross_domain":
+            other_topic = evidence.get("topic_2") or focus_b
+            first_topic = evidence.get("topic_1") or focus_a
+            templates = [
+                f"How can methods from {first_topic} be adapted to improve {other_topic.lower()} without losing domain-specific performance?",
+                f"What shared representation would allow {first_topic.lower()} and {other_topic.lower()} to work together in a single model?",
+                f"Which benchmark task would best demonstrate the value of combining {first_topic.lower()} with {other_topic.lower()}?",
+                f"What failure modes appear when {first_topic.lower()} techniques are transferred into {other_topic.lower()} settings?",
+                f"How can hybrid architectures combine {first_topic.lower()} and {other_topic.lower()} more effectively than separate pipelines?",
+            ]
+        else:
+            growth_note = evidence.get("growth_rate")
+            growth_phrase = (
+                f" under fast growth conditions ({int(growth_note)}% growth)"
+                if isinstance(growth_note, (int, float))
+                else ""
+            )
+            paper_reference = f" compared with prior work such as {top_paper}" if top_paper else ""
+            templates = [
+                f"What model architecture could advance {title}{growth_phrase} better than current approaches{paper_reference}?",
+                f"How can {focus_a.lower()} be combined with {focus_b.lower()} to address the current limits of {title}?",
+                f"What dataset or benchmark is missing for evaluating progress in {title} under realistic {focus_c.lower()} conditions?",
+                f"Which theoretical assumptions currently block progress in {title}, and how can they be tested empirically?",
+                f"How can training or transfer strategies be redesigned so that {title} performs better in {focus_b.lower()} settings?",
+            ]
 
-        return templates.get(gap_type, templates["research"])[:n]
+        deduped = []
+        seen = set()
+        for question in templates:
+            normalized = " ".join(question.split())
+            if normalized.lower() in seen:
+                continue
+            deduped.append(normalized)
+            seen.add(normalized.lower())
+        return deduped[:n]

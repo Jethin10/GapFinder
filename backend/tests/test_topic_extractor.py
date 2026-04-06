@@ -6,7 +6,8 @@ from app.services.analysis.topic_extractor import TopicExtractor
 def extractor():
     return TopicExtractor(min_cluster_size=2, min_samples=1)
 
-def test_extract_topics(extractor):
+@pytest.mark.asyncio
+async def test_extract_topics(extractor):
     # Mock data
     embeddings = np.random.rand(10, 384) # 10 papers, 384 dim
     texts = [f"paper abstract {i} machine learning" for i in range(10)]
@@ -17,7 +18,7 @@ def test_extract_topics(extractor):
     
     # Let's try running it for real since we use sklearn components now
     try:
-        topics = extractor.extract_topics(embeddings, texts, paper_data, n_components=5)
+        topics = await extractor.extract_topics(embeddings, texts, paper_data, n_components=5)
         
         assert isinstance(topics, list)
         if len(topics) > 0:
